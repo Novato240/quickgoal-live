@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="QuickGoal">
+<meta name="theme-color" content="#0b1220">
+<title>QuickGoal Live</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  html,body{background:#0b1220;-webkit-tap-highlight-color:transparent}
+  body{padding-top:env(safe-area-inset-top);padding-bottom:calc(env(safe-area-inset-bottom) + 24px);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  input[type=range]{accent-color:#34d399}
+  .pulse-dot{animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(1.5)}}
+  details>summary{list-style:none}
+  details>summary::-webkit-details-marker{display:none}
+  .flash{animation:flash 1.6s ease-out 1}
+  @keyframes flash{0%{box-shadow:0 0 0 3px rgba(251,191,36,.9)}100%{box-shadow:0 0 0 0 rgba(251,191,36,0)}}
+  button{touch-action:manipulation}
+</style>
+</head>
+<body class="text-slate-100 min-h-screen">
+<div class="max-w-3xl mx-auto px-3 sm:px-4">
+
+  <header class="pt-3 pb-2 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-lg">⚽</div>
+      <div>
+        <h1 class="text-lg font-bold leading-tight">QuickGoal Live</h1>
+        <div class="text-[11px] text-slate-400 leading-tight">Fast in-play scanner</div>
+      </div>
+    </div>
+    <div class="flex flex-col items-end gap-1">
+      <span id="modeBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30">DEMO</span>
+      <span id="quota" class="text-[11px] text-slate-400">Demo data</span>
+    </div>
+  </header>
+
+  <section class="rounded-2xl bg-slate-900/80 border border-slate-800 p-3 space-y-3">
+    <div class="grid grid-cols-2 gap-3">
+      <label class="block">
+        <span class="text-[11px] uppercase tracking-wide text-slate-400">Starting balance (€)</span>
+        <input id="bal" type="number" inputmode="decimal" min="0" step="10" class="mt-1 w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-base focus:outline-none focus:border-emerald-400">
+        <span class="text-[11px] text-slate-500">Bankroll now: <span id="bankroll" class="text-slate-300">€0.00</span></span>
+      </label>
+      <div>
+        <span class="text-[11px] uppercase tracking-wide text-slate-400">Risk mode</span>
+        <div class="mt-1 grid grid-cols-3 gap-1" id="riskBtns">
+          <button data-act="risk" data-v="1.5" class="rounded-lg py-2 text-xs font-semibold border">Safe<br><span class="font-normal opacity-70">1.5%</span></button>
+          <button data-act="risk" data-v="2.5" class="rounded-lg py-2 text-xs font-semibold border">Normal<br><span class="font-normal opacity-70">2.5%</span></button>
+          <button data-act="risk" data-v="4" class="rounded-lg py-2 text-xs font-semibold border">Bold<br><span class="font-normal opacity-70">4%</span></button>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="flex justify-between text-[11px] uppercase tracking-wide text-slate-400">
+        <span>Minimum odds</span><span id="moVal" class="text-emerald-300 font-semibold normal-case text-sm">1.75</span>
+      </div>
+      <input id="mo" type="range" min="1.5" max="2.2" step="0.05" class="w-full">
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="soundBtn" data-act="sound" class="rounded-lg px-3 py-2 text-xs font-semibold border border-slate-700 bg-slate-800">🔕 Sound off</button>
+      <button data-act="openApi" class="rounded-lg px-3 py-2 text-xs font-semibold border border-emerald-400/40 bg-emerald-500/10 text-emerald-300">Connect live API</button>
+      <div id="demoCtl" class="flex flex-wrap gap-2">
+        <button data-act="tick" class="rounded-lg px-3 py-2 text-xs font-semibold border border-slate-700 bg-slate-800">Simulate +1 Min</button>
+        <button id="autoBtn" data-act="auto" class="rounded-lg px-3 py-2 text-xs font-semibold border border-slate-700 bg-slate-800">Auto-Tick (5s): off</button>
+        <button data-act="reset" class="rounded-lg px-3 py-2 text-xs font-semibold border border-slate-700 bg-slate-800">Reset demo</button>
+      </div>
+      <div id="liveCtl" class="hidden flex flex-wrap gap-2">
+        <button id="refreshBtn" data-act="refresh" class="rounded-lg px-3 py-2 text-xs font-semibold border border-emerald-400/40 bg-emerald-500/10 text-emerald-300">Refresh now</button>
+        <button data-act="demoMode" class="rounded-lg px-3 py-2 text-xs font-semibold border border-slate-700 bg-slate-800">Back to demo</button>
+      </div>
+    </div>
+  </section>
+
+  <nav class="mt-3 grid grid-cols-2 gap-2">
+    <button id="tabScan" data-act="tab" data-v="scan" class="rounded-xl py-2.5 text-sm font-semibold border">Live Scanner</button>
+    <button id="tabTrack" data-act="tab" data-v="track" class="rounded-xl py-2.5 text-sm font-semibold border">My Bet Tracker</button>
+  </nav>
+
+  <main>
+    <div id="viewScan" class="mt-3 space-y-3">
+      <div id="statusLine" class="text-xs text-slate-400 px-1"></div>
+      <div id="errBox" class="hidden rounded-xl bg-red-500/10 border border-red-400/30 text-red-200 text-sm p-3"></div>
+      <div id="picks" class="space-y-3"></div>
+      <details id="skipWrap" class="rounded-2xl bg-slate-900/60 border border-slate-800">
+        <summary class="cursor-pointer px-4 py-3 flex items-center justify-between text-sm font-semibold">
+          <span>Skipped / Rejected Matches <span id="skipCount" class="ml-1 text-xs text-red-300">(0)</span></span>
+          <span class="text-slate-500 text-xs">tap to open</span>
+        </summary>
+        <div id="skipped" class="px-3 pb-3 space-y-2"></div>
+      </details>
+    </div>
+
+    <div id="viewTrack" class="mt-3 space-y-3 hidden">
+      <div class="grid grid-cols-2 gap-2">
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3"><div class="text-[11px] text-slate-400 uppercase">Total bets</div><div id="tBets" class="text-xl font-bold">0</div></div>
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3"><div class="text-[11px] text-slate-400 uppercase">Win rate</div><div id="tWin" class="text-xl font-bold">–</div></div>
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3"><div class="text-[11px] text-slate-400 uppercase">Total staked</div><div id="tStake" class="text-xl font-bold">€0.00</div></div>
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3"><div class="text-[11px] text-slate-400 uppercase">Net profit / loss</div><div id="tNet" class="text-xl font-bold">€0.00</div></div>
+      </div>
+      <div id="betList" class="space-y-2"></div>
+      <button id="clearBtn" data-act="clear" class="w-full rounded-xl py-2.5 text-sm font-semibold border border-red-400/30 text-red-300 bg-red-500/10">Clear history</button>
+    </div>
+  </main>
+
+  <p class="mt-6 text-[11px] leading-relaxed text-slate-500 px-1">
+    Analysis tool only. Estimates come from a simple statistical model and can be wrong; no bet is guaranteed to win. Only stake what you can afford to lose. 18+. If gambling stops being fun, seek help from your local support service.
+  </p>
+</div>
+
+<div id="apiModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-slate-900 border border-slate-700 p-5" style="padding-bottom:calc(env(safe-area-inset-bottom) + 20px)">
+    <div class="flex items-start justify-between">
+      <h2 class="text-lg font-bold">Connect live data</h2>
+      <button data-act="closeApi" class="text-slate-400 text-2xl leading-none px-2">×</button>
+    </div>
+    <p class="text-sm text-slate-300 mt-1">Uses API-Football v3. The free plan gives 100 requests per day with no credit card.</p>
+    <ol class="mt-3 space-y-2 text-sm text-slate-200 list-decimal list-inside">
+      <li>Go to <span class="text-emerald-300">dashboard.api-football.com/register</span> and create a free account.</li>
+      <li>Confirm your email and sign in to the dashboard.</li>
+      <li>Open <span class="text-emerald-300">My Access</span> and copy your API key.</li>
+      <li>Paste it below and tap Save and connect.</li>
+    </ol>
+    <label class="block mt-4">
+      <span class="text-[11px] uppercase tracking-wide text-slate-400">API key</span>
+      <input id="apiKey" type="password" autocomplete="off" placeholder="Paste your key" class="mt-1 w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-base focus:outline-none focus:border-emerald-400">
+    </label>
+    <label class="block mt-3">
+      <span class="text-[11px] uppercase tracking-wide text-slate-400">Matches to fully scan per refresh</span>
+      <select id="maxFx" class="mt-1 w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-base">
+        <option value="2">2 (about 5 requests)</option>
+        <option value="3">3 (about 7 requests)</option>
+        <option value="4" selected>4 (about 9 requests)</option>
+        <option value="5">5 (about 11 requests)</option>
+      </select>
+    </label>
+    <div class="mt-3 rounded-xl bg-slate-800/70 border border-slate-700 p-3 text-xs text-slate-300 space-y-1">
+      <div><b>Quota protection:</b> one call lists all live matches. Only matches in a prime window (15'–38' at 0–0, or 68'–83' within one goal) are ranked by league tempo, and only the top few get statistics and live odds (2 requests each).</div>
+      <div>The free plan also limits you to about 10 requests per minute, so refresh manually when you need it.</div>
+      <div>Dangerous attacks and xG are estimated from shots, corners and possession when the feed doesn't provide them. Your key is stored only in this browser.</div>
+    </div>
+    <div id="apiMsg" class="text-sm mt-3 hidden"></div>
+    <div class="mt-4 grid grid-cols-2 gap-2">
+      <button data-act="saveApi" class="rounded-xl py-3 text-sm font-semibold bg-emerald-500 text-slate-900">Save and connect</button>
+      <button data-act="closeApi" class="rounded-xl py-3 text-sm font-semibold border border-slate-600">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 bottom-6 z-50 rounded-full bg-slate-100 text-slate-900 text-sm font-semibold px-4 py-2"></div>
+
+<script>
+/*ENGINE_START*/
+const TEMPO=[
+ [/eredivisie/,.95],[/eerste divisie/,.9],[/2\. ?bundesliga/,.88],[/bundesliga/,.92],[/eliteserien/,.9],
+ [/switzerland|austria/,.85],[/u-?(17|18|19|20|21|23)|youth|reserve|\bii\b/,.88],[/allsvenskan/,.8],[/mls|major league soccer/,.78],
+ [/serie b|ligue 2|segunda|liga 2|serie c|morocco|egypt|algeria|botola/,.3],
+ [/la liga|laliga|spain/,.4],[/serie a|italy/,.45],[/greece|turkey|portugal/,.45],[/ligue 1|france/,.55],[/england/,.72]
+];
+function leagueTempo(l,c){const s=((l||'')+' '+(c||'')).toLowerCase();for(const [re,t] of TEMPO)if(re.test(s))return t;return .5}
+const MK={fh05:'1st Half Over 0.5 Goals',late:'Late Goal',corn:'1st Half Over 4.5 Corners',next:'Next Team to Score'};
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function poissonGE(l,k){if(k<=0)return 1;let s=0,t=Math.exp(-l);for(let i=0;i<k;i++){s+=t;t*=l/(i+1)}return clamp(1-s,0,1)}
+function derive(m){
+  const s=m.st,min=Math.max(m.minute,1),da=Math.round(s.da);
+  return {min,goals:m.hg+m.ag,diff:Math.abs(m.hg-m.ag),sot:Math.round(s.sot),box:Math.round(s.box),xg:s.xg,da,
+    saves:Math.round(s.saves),corners:Math.round(s.corners),red:s.red,dapm:da/min,cpm:Math.round(s.corners)/min,
+    domBox:Math.round(s.domBox),domPoss:s.domPoss,domDaPct:s.domDaPct,lt:leagueTempo(m.league,m.country)};
+}
+function evalMarket(m,key,minOdds){
+  const d=derive(m),st=m.st;
+  const odds=key==='next'?(m.odds.next?m.odds.next[st.domSide]:null):m.odds[key];
+  if(!odds)return null;
+  let wmsg=null;
+  if(key==='fh05'){
+    if(d.goals>0)wmsg='Goal already scored, market settled';
+    else if(d.min>38)wmsg="Past safe entry minute ("+d.min+"' > 38')";
+    else if(d.min<16)wmsg="Too early ("+d.min+"' < 16')";
+  }else if(key==='late'){
+    if(d.min<68||d.min>83)wmsg="Outside late-goal window ("+d.min+"')";
+    else if(d.diff>1)wmsg="Score gap too big ("+m.hg+"-"+m.ag+")";
+  }else if(key==='corn'){
+    if(d.min<15||d.min>35)wmsg="Outside corner window ("+d.min+"')";
+    else if(d.corners>=5)wmsg='Corner line already reached';
+  }else if(key==='next'){
+    if(d.min<10||d.min>80)wmsg="Outside next-goal window ("+d.min+"')";
+  }
+  const scale=Math.max(1,d.min/45);
+  const season=2.0+1.2*d.lt;
+  const pressure=1+0.1*clamp((d.dapm-1)/0.5,-1,1)+0.12*d.red;
+  let lam=0,p=.5,need=null;
+  if(key==='corn'){
+    const w=Math.min(d.min/45,1)*.55,rate=.105*(1-w)+d.cpm*w;
+    lam=rate*Math.max(46-d.min,1);need=5-d.corners;p=poissonGE(lam,need);
+  }else{
+    const prior=key==='fh05'?season*.44/45:key==='late'?season*.56/45*(d.min>=70?1.15:1):season/90;
+    const w=key==='fh05'?Math.min(d.min/45,1)*.7:.6;
+    const rate=(prior*(1-w)+(d.xg/d.min)*w)*pressure;
+    const left=key==='fh05'?46.5-d.min:92-d.min;
+    lam=rate*Math.max(left,1);p=1-Math.exp(-lam);
+    if(key==='next'){
+      const share=.55*(d.domDaPct/100)+.45*(d.domBox/Math.max(1,d.box));
+      p*=.5+(clamp(share,0,1)-.5)*.75;
+    }
+  }
+  p=Math.min(.93,p*.95);
+  const fair=1/p,edge=odds*p-1;
+  const parts={
+    tempo:20*d.lt,
+    threat:Math.min(d.box/(6*scale),1)*14+Math.min(d.sot/(5*scale),1)*8+Math.min(d.xg/scale,1)*8,
+    vel:clamp((d.dapm-.6)/.55,0,1)*20,
+    chaos:Math.min(d.saves/(2*scale),1)*6+Math.min(d.corners/(5*scale),1)*5+(d.red>0?4:0),
+    value:edge>0?Math.min(edge/.15,1)*15:0
+  };
+  const score=parts.tempo+parts.threat+parts.vel+parts.chaos+parts.value;
+  let reason=null,windowOk=!wmsg;
+  if(wmsg)reason=wmsg;
+  else if(d.domPoss>=65&&d.domBox<=1)reason="Sterile possession — only "+d.domBox+" shot"+(d.domBox===1?'':'s')+" inside box";
+  else if(d.dapm<.85)reason="Slow tempo — "+d.dapm.toFixed(2)+" dangerous attacks/min";
+  else if(key==='corn'&&d.cpm<.16)reason="Corner pace "+d.cpm.toFixed(2)+"/min below 0.16";
+  else if(key==='next'&&(d.domDaPct<70||d.domBox<4))reason="No clear siege — "+Math.round(d.domDaPct)+"% of attacks, "+d.domBox+" shots in box";
+  else if(key!=='corn'&&(d.box<=1||d.xg<.25))reason="Low box threat — "+d.box+" shot"+(d.box===1?'':'s')+" inside box, "+d.xg.toFixed(2)+" xG";
+  else if(odds<minOdds)reason="Odds "+odds.toFixed(2)+" below "+minOdds.toFixed(2)+" minimum";
+  else if(edge<=0)reason="No value — odds "+odds.toFixed(2)+" not above fair "+fair.toFixed(2);
+  else if(score<65)reason="Quality score "+Math.round(score)+"/100 below 65";
+  const stars=score>=85?5:score>=75?4:score>=65?3:0;
+  return {key,label:MK[key],odds,fair,trueP:p,edge,score,parts,stars,need,approved:!reason,reason,windowOk,d};
+}
+function analyze(m,minOdds){
+  const evs=['fh05','late','corn','next'].map(k=>evalMarket(m,k,minOdds)).filter(Boolean);
+  const ok=evs.filter(e=>e.approved).sort((a,b)=>b.score-a.score);
+  if(ok.length)return {m,best:ok[0],rej:null};
+  const rej=evs.find(e=>e.windowOk)||evs[0];
+  return {m,best:null,rej:rej?rej.reason:'No live odds offered for a prime-window market'};
+}
+const RISK_MULT={3:.6,4:.8,5:1};
+function stakeFor(stars,bankroll,riskPct){
+  const raw=bankroll*(riskPct/100)*(RISK_MULT[stars]||0);
+  return Math.max(1,Math.round(raw*2)/2);
+}
+function makeDemo(){
+  const mk=(id,league,country,home,away,minute,hg,ag,st,odds)=>{
+    const r={};['da','sot','box','corners','saves','xg'].forEach(k=>r[k]=st[k]/Math.max(minute,1));
+    return {id,league,country,home,away,minute,hg,ag,st,odds,rate:r};
+  };
+  return [
+    mk(1,'Eredivisie','Netherlands','FC Utrecht','Heerenveen',26,0,0,{sot:5,box:7,xg:1.55,da:38,saves:4,corners:5,red:0,domSide:'home',domBox:5,domPoss:57,domDaPct:62},{fh05:2.05}),
+    mk(2,'2. Bundesliga','Germany','Fortuna Düsseldorf','Hannover 96',31,0,0,{sot:5,box:7,xg:1.6,da:44,saves:3,corners:4,red:0,domSide:'away',domBox:4,domPoss:54,domDaPct:60},{fh05:2.2}),
+    mk(3,'Eliteserien','Norway','Brann','Viking',23,1,0,{sot:3,box:5,xg:1.0,da:30,saves:2,corners:4,red:0,domSide:'home',domBox:3,domPoss:55,domDaPct:58},{corn:1.9}),
+    mk(4,'Super League','Switzerland','Young Boys','FC Basel',74,1,1,{sot:8,box:11,xg:2.5,da:84,saves:6,corners:9,red:0,domSide:'home',domBox:6,domPoss:53,domDaPct:56},{late:2.3}),
+    mk(5,'Bundesliga','Austria','Red Bull Salzburg','Sturm Graz',52,0,0,{sot:6,box:9,xg:1.9,da:64,saves:4,corners:7,red:0,domSide:'home',domBox:7,domPoss:63,domDaPct:76},{next:{home:2.2,away:6.5}}),
+    mk(6,'Eredivisie','Netherlands','Ajax','PEC Zwolle',29,0,0,{sot:5,box:7,xg:1.5,da:40,saves:4,corners:5,red:0,domSide:'home',domBox:5,domPoss:60,domDaPct:64},{fh05:1.44}),
+    mk(7,'La Liga','Spain','Real Sociedad','Getafe',22,0,0,{sot:1,box:1,xg:.22,da:26,saves:1,corners:3,red:0,domSide:'home',domBox:1,domPoss:71,domDaPct:66},{fh05:1.95}),
+    mk(8,'Serie B','Italy','Bari','Spezia',33,0,0,{sot:2,box:3,xg:.5,da:21,saves:2,corners:3,red:0,domSide:'away',domBox:2,domPoss:52,domDaPct:55},{fh05:2.1})
+  ];
+}
+function tickDemo(ms){
+  const r2=x=>Math.round(x*100)/100;
+  ms.forEach(m=>{
+    if(m.minute>=90)return;
+    m.minute++;m.flash=null;
+    const s=m.st,nz=()=>.6+Math.random()*.8,share=s.domBox/Math.max(1,s.box);
+    ['da','sot','box','corners','saves'].forEach(k=>{s[k]+=m.rate[k]*nz()});
+    s.domBox+=m.rate.box*share*nz();s.xg+=m.rate.xg*nz();
+    if(Math.random()<m.rate.xg*.8*nz()){
+      const domScores=Math.random()<.7;
+      const home=(s.domSide==='home')===domScores;
+      if(home)m.hg++;else m.ag++;
+      m.flash='GOAL';
+      delete m.odds.fh05;
+      if(m.minute>=55&&m.minute<=82)m.odds.late=r2(1.7+Math.random()*.6);else delete m.odds.late;
+    }
+    if(s.corners>=5&&m.odds.corn)delete m.odds.corn;
+    ['fh05','late','corn'].forEach(k=>{if(m.odds[k])m.odds[k]=r2(clamp(m.odds[k]*(.97+.06*Math.random()),1.2,4))});
+    if(m.odds.next)['home','away'].forEach(k=>{m.odds.next[k]=r2(clamp(m.odds.next[k]*(.97+.06*Math.random()),1.2,9))});
+  });
+}
+/*ENGINE_END*/
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={
+  get(k,d){try{const v=localStorage.getItem('qg_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('qg_'+k,JSON.stringify(v))}catch(e){}}
+};
+const eur=n=>(n<0?'-':'')+'€'+Math.abs(n).toFixed(2);
+
+const S={
+  mode:'demo',tab:'scan',matches:makeDemo(),extraSkipped:[],ignored:0,
+  balance:Number(store.get('balance',200))||200,risk:Number(store.get('risk',2.5)),
+  minOdds:Number(store.get('minOdds',1.75)),sound:!!store.get('sound',false),
+  apiKey:store.get('apiKey',''),maxFx:Number(store.get('maxFx',4)),
+  bets:store.get('bets',[]),auto:false,timer:null,busy:false,err:'',seen:new Set(),quota:null,quotaLimit:null,clearArm:false
+};
+if(!Array.isArray(S.bets))S.bets=[];
+
+let audioCtx=null;
+function chime(){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')audioCtx.resume();
+    [[880,0],[1175,.16]].forEach(([f,t])=>{
+      const o=audioCtx.createOscillator(),g=audioCtx.createGain(),now=audioCtx.currentTime+t;
+      o.type='sine';o.frequency.value=f;
+      g.gain.setValueAtTime(0,now);g.gain.linearRampToValueAtTime(.12,now+.02);g.gain.exponentialRampToValueAtTime(.001,now+.35);
+      o.connect(g);g.connect(audioCtx.destination);o.start(now);o.stop(now+.4);
+    });
+  }catch(e){}
+}
+function toast(t){const el=$('toast');el.textContent=t;el.classList.remove('hidden');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.add('hidden'),1800)}
+
+function net(){return S.bets.reduce((a,b)=>b.status==='won'?a+b.stake*(b.odds-1):b.status==='lost'?a-b.stake:a,0)}
+function bankroll(){return Math.max(0,S.balance+net())}
+
+function starsHtml(n){return '<span class="text-amber-300 tracking-tight">'+'★'.repeat(n)+'</span><span class="text-slate-600">'+'★'.repeat(5-n)+'</span>'}
+function badge(label,pts,max){
+  const r=pts/max,c=r>=.7?'bg-emerald-500/15 text-emerald-300 border-emerald-400/30':r>=.4?'bg-amber-500/15 text-amber-300 border-amber-400/30':'bg-red-500/15 text-red-300 border-red-400/30';
+  return '<div class="rounded-lg border px-2 py-1 text-center '+c+'"><div class="text-[10px] opacity-80">'+label+'</div><div class="text-xs font-bold">'+Math.round(pts)+'/'+max+'</div></div>';
+}
+function betLabel(m,e){
+  if(e.key==='fh05')return '1st Half Over 0.5 Goals';
+  if(e.key==='corn')return '1st Half Over 4.5 Corners';
+  if(e.key==='late')return 'Late Goal: Over '+(m.hg+m.ag+.5)+' Match Goals';
+  const side=m.st.domSide==='home'?m.home:m.away;
+  return 'Next Goal: '+side;
+}
+function reasonText(m,e){
+  const d=e.d,sc=m.hg+'–'+m.ag,o=e.odds.toFixed(2);
+  const tw=d.lt>=.85?'high-tempo':d.lt>=.6?'lively':'steady';
+  if(e.key==='fh05')return "Minute "+d.min+"' ("+sc+") in a "+tw+" "+m.country+" match. "+d.box+" shots inside the box, "+d.saves+" goalkeeper saves and "+d.da+" dangerous attacks. Odds of "+o+" are lagging behind the pressure (fair price "+e.fair.toFixed(2)+").";
+  if(e.key==='corn')return d.corners+" corners already in "+d.min+" minutes ("+d.cpm.toFixed(2)+" a minute), with play stretched down the wings. Only "+e.need+" more needed before the break, and "+o+" is above our fair "+e.fair.toFixed(2)+".";
+  if(e.key==='late')return "Minute "+d.min+"' and it's "+sc+", so both sides still need something. "+d.da+" dangerous attacks and "+d.box+" shots in the box point to a goal before the end. Price "+o+" beats our fair "+e.fair.toFixed(2)+".";
+  const side=m.st.domSide==='home'?m.home:m.away;
+  return side+" are camped in the opposition half: "+Math.round(d.domDaPct)+"% of dangerous attacks and "+d.domBox+" shots inside the box. Next goal to "+side+" at "+o+" is above our fair "+e.fair.toFixed(2)+".";
+}
+function cardHtml(r){
+  const m=r.m,e=r.best,d=e.d,key=m.id+'|'+e.key;
+  const stake=stakeFor(e.stars,bankroll(),S.risk);
+  const logged=S.bets.some(b=>b.key===key&&b.status==='pending');
+  const press=Math.round((e.parts.threat/30*.55+e.parts.vel/20*.45)*100);
+  const pl=press>=80?'Siege':press>=60?'High':press>=40?'Building':'Low';
+  const pc=press>=60?'bg-emerald-400':press>=40?'bg-amber-400':'bg-red-400';
+  const goalFlash=m.flash==='GOAL'?' flash':'';
+  return '<article class="rounded-2xl bg-slate-900 border border-slate-700 p-4'+goalFlash+'">'+
+   '<div class="flex items-center justify-between gap-2">'+
+     '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30 truncate">'+esc(m.league)+' · '+esc(m.country)+'</span>'+
+     '<span class="flex items-center gap-1.5 text-sm font-bold text-emerald-300"><span class="pulse-dot inline-block w-2 h-2 rounded-full bg-emerald-400"></span>'+d.min+"'</span>"+
+   '</div>'+
+   '<div class="mt-2 flex items-center justify-between gap-2">'+
+     '<div class="min-w-0"><div class="text-base font-semibold truncate">'+esc(m.home)+'</div><div class="text-base font-semibold truncate">'+esc(m.away)+'</div></div>'+
+     '<div class="text-center"><div class="text-2xl font-extrabold">'+m.hg+' – '+m.ag+'</div><div class="text-sm">'+starsHtml(e.stars)+'</div></div>'+
+   '</div>'+
+   '<div class="mt-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 px-3 py-2 text-sm font-bold text-emerald-200">BET: '+esc(betLabel(m,e))+' @ '+e.odds.toFixed(2)+'</div>'+
+   '<div class="mt-2 flex items-center justify-between text-sm"><span class="font-semibold">Stake: '+eur(stake)+'</span><span class="text-slate-400">Returns '+eur(stake*e.odds)+'</span></div>'+
+   '<p class="mt-2 text-sm text-slate-300 leading-relaxed">'+esc(reasonText(m,e))+'</p>'+
+   '<div class="mt-3"><div class="flex justify-between text-[11px] text-slate-400"><span>Match pressure</span><span>'+pl+' · '+press+'%</span></div><div class="h-2 rounded-full bg-slate-800 overflow-hidden mt-1"><div class="h-2 rounded-full '+pc+'" style="width:'+press+'%"></div></div></div>'+
+   '<div class="mt-3 grid grid-cols-3 gap-1.5 text-center">'+
+     [['On target',d.sot],['In box',d.box],['xG',d.xg.toFixed(2)],['Attacks/min',d.dapm.toFixed(2)],['Corners',d.corners],['Fair vs live',e.fair.toFixed(2)+' / '+e.odds.toFixed(2)]]
+      .map(x=>'<div class="rounded-lg bg-slate-800 py-1.5"><div class="text-[10px] text-slate-400">'+x[0]+'</div><div class="text-xs font-bold">'+x[1]+'</div></div>').join('')+
+   '</div>'+
+   '<div class="mt-2 grid grid-cols-5 gap-1">'+badge('League',e.parts.tempo,20)+badge('Threat',e.parts.threat,30)+badge('Tempo',e.parts.vel,20)+badge('Chaos',e.parts.chaos,15)+badge('Value',e.parts.value,15)+'</div>'+
+   '<div class="mt-1 text-[11px] text-slate-500 text-right">Quality score '+Math.round(e.score)+'/100'+(m.estimated?' · attacks/xG estimated':'')+'</div>'+
+   '<button data-act="log" data-id="'+m.id+'" data-k="'+e.key+'" class="mt-3 w-full rounded-xl py-3 text-sm font-bold '+(logged?'bg-slate-700 text-slate-300':'bg-emerald-500 text-slate-900')+'">'+(logged?'Logged ✓ (tap to log again)':'Log Bet')+'</button>'+
+  '</article>';
+}
+function skipHtml(r){
+  const m=r.m,d=derive(m);
+  return '<div class="rounded-xl bg-slate-900 border border-slate-800 p-3"><div class="flex justify-between gap-2 text-sm"><span class="font-semibold truncate">'+esc(m.home)+' v '+esc(m.away)+'</span><span class="text-slate-400 whitespace-nowrap">'+d.min+"' · "+m.hg+'–'+m.ag+'</span></div>'+
+    '<div class="text-[11px] text-slate-500">'+esc(m.league)+'</div>'+
+    '<div class="mt-1.5 inline-block rounded-md bg-red-500/15 border border-red-400/30 text-red-300 text-xs font-semibold px-2 py-1">SKIPPED: '+esc(r.rej)+'</div></div>';
+}
+function render(){
+  $('bal').value!==String(S.balance)&&document.activeElement!==$('bal')&&($('bal').value=S.balance);
+  $('bankroll').textContent=eur(bankroll());
+  document.querySelectorAll('#riskBtns button').forEach(b=>{
+    const on=Number(b.dataset.v)===S.risk;
+    b.className='rounded-lg py-2 text-xs font-semibold border '+(on?'bg-emerald-500 text-slate-900 border-emerald-400':'bg-slate-800 text-slate-200 border-slate-700');
+  });
+  $('moVal').textContent=S.minOdds.toFixed(2);$('mo').value=S.minOdds;
+  $('soundBtn').textContent=S.sound?'🔔 Sound on':'🔕 Sound off';
+  $('autoBtn').textContent='Auto-Tick (5s): '+(S.auto?'on':'off');
+  $('autoBtn').className='rounded-lg px-3 py-2 text-xs font-semibold border '+(S.auto?'border-emerald-400 bg-emerald-500/20 text-emerald-300':'border-slate-700 bg-slate-800');
+  const live=S.mode==='live';
+  $('demoCtl').classList.toggle('hidden',live);$('liveCtl').classList.toggle('hidden',!live);
+  const mb=$('modeBadge');mb.textContent=live?'LIVE':'DEMO';
+  mb.className='text-[11px] font-semibold px-2 py-0.5 rounded-full border '+(live?'bg-emerald-500/15 text-emerald-300 border-emerald-400/30':'bg-amber-500/15 text-amber-300 border-amber-400/30');
+  $('quota').textContent=live?(S.quota!=null?'API Quota: '+S.quota+'/'+(S.quotaLimit||100)+' left':'API Quota: –'):'Demo data';
+  ['scan','track'].forEach(t=>{
+    $('view'+(t==='scan'?'Scan':'Track')).classList.toggle('hidden',S.tab!==t);
+    $('tab'+(t==='scan'?'Scan':'Track')).className='rounded-xl py-2.5 text-sm font-semibold border '+(S.tab===t?'bg-slate-100 text-slate-900 border-slate-100':'bg-slate-900 text-slate-300 border-slate-700');
+  });
+  const eb=$('errBox');eb.classList.toggle('hidden',!S.err);eb.textContent=S.err;
+  const res=S.matches.map(m=>analyze(m,S.minOdds));
+  const picks=res.filter(r=>r.best).sort((a,b)=>b.best.stars-a.best.stars||b.best.score-a.best.score);
+  const skipped=res.filter(r=>!r.best);
+  let fresh=false;
+  picks.forEach(r=>{const k=r.m.id+'|'+r.best.key;if(!S.seen.has(k)){S.seen.add(k);if(r.best.stars>=4)fresh=true}});
+  if(fresh&&S.sound)chime();
+  $('statusLine').textContent=picks.length+' pick'+(picks.length===1?'':'s')+' in the betting window · '+(skipped.length+S.extraSkipped.length)+' skipped'+(live&&S.ignored?' · '+S.ignored+' other live matches ignored (outside prime windows)':'');
+  $('picks').innerHTML=picks.length?picks.map(cardHtml).join(''):'<div class="rounded-2xl bg-slate-900/60 border border-slate-800 p-6 text-center text-sm text-slate-400">No match passes all five checks right now. '+(live?'Refresh again in a few minutes.':'Tap Simulate +1 Min to move the clock on.')+'</div>';
+  $('skipCount').textContent='('+(skipped.length+S.extraSkipped.length)+')';
+  $('skipped').innerHTML=skipped.map(skipHtml).join('')+S.extraSkipped.map(x=>'<div class="rounded-xl bg-slate-900 border border-slate-800 p-3"><div class="text-sm font-semibold">'+esc(x.name)+'</div><div class="mt-1.5 inline-block rounded-md bg-red-500/15 border border-red-400/30 text-red-300 text-xs font-semibold px-2 py-1">SKIPPED: '+esc(x.reason)+'</div></div>').join('');
+  renderTracker();
+}
+function renderTracker(){
+  const settled=S.bets.filter(b=>b.status==='won'||b.status==='lost');
+  const won=S.bets.filter(b=>b.status==='won').length;
+  const staked=S.bets.filter(b=>b.status!=='void').reduce((a,b)=>a+b.stake,0);
+  const n=net();
+  $('tBets').textContent=S.bets.length;
+  $('tWin').textContent=settled.length?Math.round(won/settled.length*100)+'%':'–';
+  $('tStake').textContent=eur(staked);
+  const tn=$('tNet');tn.textContent=(n>0?'+':'')+eur(n);tn.className='text-xl font-bold '+(n>0?'text-emerald-400':n<0?'text-red-400':'text-slate-100');
+  $('betList').innerHTML=S.bets.length?S.bets.map(b=>{
+    const st=b.status,btn=(v,l,c)=>'<button data-act="settle" data-id="'+b.id+'" data-v="'+v+'" class="rounded-lg py-2 text-xs font-bold border '+(st===v?c:'border-slate-700 text-slate-300 bg-slate-800')+'">'+l+'</button>';
+    const pl=st==='won'?'+'+eur(b.stake*(b.odds-1)):st==='lost'?'-'+eur(b.stake):st==='void'?'€0.00':'pending';
+    return '<div class="rounded-xl bg-slate-900 border border-slate-800 p-3"><div class="flex justify-between gap-2"><div class="min-w-0"><div class="text-sm font-semibold truncate">'+esc(b.match)+'</div><div class="text-xs text-slate-400">'+esc(b.label)+' @ '+b.odds.toFixed(2)+' · '+b.minute+"'</div></div><div class='text-right'><div class='text-sm font-bold'>"+eur(b.stake)+'</div><div class="text-xs '+(st==='won'?'text-emerald-400':st==='lost'?'text-red-400':'text-slate-400')+'">'+pl+'</div></div></div>'+
+      '<div class="mt-2 grid grid-cols-3 gap-2">'+btn('won','Won','bg-emerald-500 text-slate-900 border-emerald-400')+btn('lost','Lost','bg-red-500 text-white border-red-400')+btn('void','Void / Push','bg-slate-500 text-white border-slate-400')+'</div></div>';
+  }).join(''):'<div class="rounded-2xl bg-slate-900/60 border border-slate-800 p-6 text-center text-sm text-slate-400">No bets logged yet. Tap Log Bet on a scanner card to start tracking.</div>';
+  $('clearBtn').textContent=S.clearArm?'Tap again to confirm':'Clear history';
+}
+
+function logBet(id,k){
+  const m=S.matches.find(x=>String(x.id)===String(id));if(!m)return;
+  const e=evalMarket(m,k,S.minOdds);if(!e||!e.approved)return toast('Pick no longer valid');
+  S.bets.unshift({id:Date.now()+'-'+Math.floor(Math.random()*1e4),key:m.id+'|'+k,match:m.home+' v '+m.away,label:betLabel(m,e),odds:e.odds,stake:stakeFor(e.stars,bankroll(),S.risk),minute:e.d.min,status:'pending',ts:Date.now()});
+  store.set('bets',S.bets);toast('Bet logged');render();
+}
+
+function setAuto(on){
+  S.auto=on;clearInterval(S.timer);
+  if(on)S.timer=setInterval(()=>{tickDemo(S.matches);render()},5000);
+}
+function setMode(m){S.mode=m;S.err='';S.seen=new Set();setAuto(false);
+  if(m==='demo'){S.matches=makeDemo();S.extraSkipped=[];S.ignored=0}
+  render();
+}
+
+const BASE='https://v3.football.api-sports.io';
+async function api(path){
+  const r=await fetch(BASE+path,{headers:{'x-apisports-key':S.apiKey}});
+  const rem=r.headers.get('x-ratelimit-requests-remaining'),lim=r.headers.get('x-ratelimit-requests-limit');
+  if(rem!==null)S.quota=rem;if(lim!==null)S.quotaLimit=lim;
+  if(r.status===429)throw new Error('Rate limit hit. Wait a minute and refresh again.');
+  const j=await r.json();
+  const er=j.errors;
+  if(er&&(Array.isArray(er)?er.length:Object.keys(er).length)){
+    const msg=Array.isArray(er)?er.join(', '):Object.values(er).join(', ');
+    throw new Error(msg);
+  }
+  return j;
+}
+function buildLive(f,stats,oddsResp){
+  const t=a=>{
+    const get=n=>{const s=(a.statistics||[]).find(x=>x.type===n);let v=s?s.value:0;if(typeof v==='string')v=parseFloat(v);return Number.isFinite(v)?v:0};
+    const o={sot:get('Shots on Goal'),shots:get('Total Shots'),box:get('Shots insidebox'),out:get('Shots outsidebox'),corners:get('Corner Kicks'),poss:get('Ball Possession'),red:get('Red Cards'),saves:get('Goalkeeper Saves'),xg:get('expected_goals'),da:get('Dangerous Attacks')};
+    o.est=!o.da||!o.xg;
+    if(!o.da)o.da=o.shots*3.2+o.corners*2.2+o.box*1.2+o.poss*.3;
+    if(!o.xg)o.xg=o.box*.11+o.out*.03;
+    return o;
+  };
+  const hId=f.teams.home.id;
+  const A=stats.find(x=>x.team&&x.team.id===hId)||stats[0]||{statistics:[]},B=stats.find(x=>x!==A)||{statistics:[]};
+  const h=t(A),a=t(B),tot=h.da+a.da||1,side=h.da>=a.da?'home':'away',dm=side==='home'?h:a;
+  const st={sot:h.sot+a.sot,box:h.box+a.box,xg:h.xg+a.xg,da:tot,saves:h.saves+a.saves,corners:h.corners+a.corners,red:h.red+a.red,domSide:side,domBox:dm.box,domPoss:dm.poss,domDaPct:Math.max(h.da,a.da)/tot*100};
+  const hg=f.goals.home||0,ag=f.goals.away||0,g=hg+ag;
+  const bets=(oddsResp[0]&&oddsResp[0].odds)||[];
+  const find=(nameRe,exclRe,line)=>{
+    for(const b of bets){
+      if(!nameRe.test(b.name||'')||(exclRe&&exclRe.test(b.name)))continue;
+      for(const v of b.values||[]){
+        if(v.suspended)continue;
+        const txt=String(v.value||'');
+        const hc=v.handicap!=null&&v.handicap!==''?parseFloat(v.handicap):parseFloat(txt.replace(/[^0-9.]/g,''));
+        if(/over/i.test(txt)&&hc===line){const o=parseFloat(v.odd);if(o>1)return o}
+      }
+    }
+    return null;
+  };
+  const odds={};
+  const fh=find(/1st half|first half/i,/corner|team|btts|both|asian/i,.5);if(fh&&g===0)odds.fh05=fh;
+  const cn=find(/corner/i,/asian|team/i,4.5);
+  if(cn){const bc=bets.find(b=>/corner/i.test(b.name)&&/1st half|first half/i.test(b.name));if(bc)odds.corn=cn}
+  const lt=find(/over\/under|goals over|total goals/i,/1st half|first half|2nd half|corner|team|asian|btts|both/i,g+.5);if(lt)odds.late=lt;
+  const nx=bets.find(b=>/next goal|next team/i.test(b.name||'')&&!/minute|half/i.test(b.name));
+  if(nx){const val=n=>{const v=(nx.values||[]).find(x=>new RegExp('^'+n,'i').test(x.value)&&!x.suspended);return v?parseFloat(v.odd):null};
+    const nh=val('home'),na=val('away');if(nh&&na)odds.next={home:nh,away:na}}
+  return {id:f.fixture.id,league:f.league.name,country:f.league.country,home:f.teams.home.name,away:f.teams.away.name,minute:f.fixture.status.elapsed,hg,ag,st,odds,estimated:h.est||a.est};
+}
+async function refreshLive(){
+  if(S.busy||!S.apiKey)return;
+  S.busy=true;S.err='';$('refreshBtn').textContent='Scanning…';
+  try{
+    const fx=await api('/fixtures?live=all');
+    const cands=[];let ignored=0;
+    for(const f of fx.response||[]){
+      const el=f.fixture&&f.fixture.status&&f.fixture.status.elapsed,sh=f.fixture.status.short,hg=f.goals.home||0,ag=f.goals.away||0;
+      if(!el||!['1H','2H'].includes(sh)){ignored++;continue}
+      const p1=el>=15&&el<=38&&hg===0&&ag===0,p2=el>=68&&el<=83&&Math.abs(hg-ag)<=1;
+      if(p1||p2)cands.push(f);else ignored++;
+    }
+    cands.sort((a,b)=>leagueTempo(b.league.name,b.league.country)-leagueTempo(a.league.name,a.league.country));
+    const top=cands.slice(0,S.maxFx),rest=cands.slice(S.maxFx);
+    const out=[];
+    for(const f of top){
+      const [st,od]=await Promise.all([api('/fixtures/statistics?fixture='+f.fixture.id),api('/odds/live?fixture='+f.fixture.id)]);
+      out.push(buildLive(f,st.response||[],od.response||[]));
+    }
+    S.matches=out;S.ignored=ignored;
+    S.extraSkipped=rest.map(f=>({name:f.teams.home.name+' v '+f.teams.away.name+' ('+f.fixture.status.elapsed+"')",reason:'Not scanned to save quota (lower league-tempo rank)'}));
+    if(!cands.length)S.err='No live matches are in a prime window right now. Try again in a few minutes.';
+  }catch(e){S.err=String(e.message||e)}
+  S.busy=false;$('refreshBtn').textContent='Refresh now';render();
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act;
+  if(a==='risk'){S.risk=Number(b.dataset.v);store.set('risk',S.risk);render()}
+  else if(a==='sound'){S.sound=!S.sound;store.set('sound',S.sound);if(S.sound)chime();render()}
+  else if(a==='tab'){S.tab=b.dataset.v;render()}
+  else if(a==='tick'){tickDemo(S.matches);render()}
+  else if(a==='auto'){setAuto(!S.auto);render()}
+  else if(a==='reset'){S.seen=new Set();S.matches=makeDemo();render()}
+  else if(a==='log')logBet(b.dataset.id,b.dataset.k);
+  else if(a==='settle'){const x=S.bets.find(y=>y.id===b.dataset.id);if(x){x.status=x.status===b.dataset.v?'pending':b.dataset.v;store.set('bets',S.bets);render()}}
+  else if(a==='clear'){
+    if(!S.bets.length)return;
+    if(S.clearArm){S.bets=[];store.set('bets',S.bets);S.clearArm=false;clearTimeout(S.clearT);toast('History cleared')}
+    else{S.clearArm=true;S.clearT=setTimeout(()=>{S.clearArm=false;renderTracker()},3000)}
+    render();
+  }
+  else if(a==='openApi'){$('apiKey').value=S.apiKey;$('maxFx').value=String(S.maxFx);$('apiMsg').classList.add('hidden');$('apiModal').classList.remove('hidden')}
+  else if(a==='closeApi')$('apiModal').classList.add('hidden');
+  else if(a==='saveApi'){
+    const k=$('apiKey').value.trim(),msg=$('apiMsg');
+    if(k.length<10){msg.textContent='Paste your full API key first.';msg.className='text-sm mt-3 text-red-300';return}
+    S.apiKey=k;S.maxFx=Number($('maxFx').value)||4;store.set('apiKey',k);store.set('maxFx',S.maxFx);
+    $('apiModal').classList.add('hidden');setMode('live');refreshLive();
+  }
+  else if(a==='refresh')refreshLive();
+  else if(a==='demoMode')setMode('demo');
+});
+$('bal').addEventListener('input',e=>{const v=parseFloat(e.target.value);S.balance=Number.isFinite(v)&&v>=0?v:0;store.set('balance',S.balance);render()});
+$('mo').addEventListener('input',e=>{S.minOdds=parseFloat(e.target.value);store.set('minOdds',S.minOdds);render()});
+$('bal').value=S.balance;
+render();
+</script>
+</body>
+</html>
