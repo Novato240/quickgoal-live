@@ -65,6 +65,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <button id="soundBtn" data-act="sound" class="rounded-lg px-3 py-2 text-xs font-semibold border border-slate-700 bg-slate-800">🔕 Sound off</button>
       <button data-act="openApi" class="rounded-lg px-3 py-2 text-xs font-semibold border border-emerald-400/40 bg-emerald-500/10 text-emerald-300">Connect live API</button>
+      <button id="syncBtn" data-act="openSync" class="rounded-lg px-3 py-2 text-xs font-semibold border border-sky-400/40 bg-sky-500/10 text-sky-300">☁ Sync off</button>
       <div id="demoCtl" class="flex flex-wrap gap-2">
         <button data-act="tick" class="rounded-lg px-3 py-2 text-xs font-semibold border border-slate-700 bg-slate-800">Simulate +1 Min</button>
         <button id="autoBtn" data-act="auto" class="rounded-lg px-3 py-2 text-xs font-semibold border border-slate-700 bg-slate-800">Auto-Tick (5s): off</button>
@@ -149,6 +150,37 @@
       <button data-act="saveApi" class="rounded-xl py-3 text-sm font-semibold bg-emerald-500 text-slate-900">Save and connect</button>
       <button data-act="closeApi" class="rounded-xl py-3 text-sm font-semibold border border-slate-600">Cancel</button>
     </div>
+  </div>
+</div>
+
+<div id="syncModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-slate-900 border border-slate-700 p-5" style="padding-bottom:calc(env(safe-area-inset-bottom) + 20px)">
+    <div class="flex items-start justify-between">
+      <h2 class="text-lg font-bold">Sync across devices</h2>
+      <button data-act="closeSync" class="text-slate-400 text-2xl leading-none px-2">×</button>
+    </div>
+    <p class="text-sm text-slate-300 mt-1">Your bets, settings and API key are saved to your private database and shared by every device that uses the same sync code.</p>
+    <ol class="mt-3 space-y-2 text-sm text-slate-200 list-decimal list-inside">
+      <li>On your first device, tap Generate new code, then Connect.</li>
+      <li>Copy the code and keep it somewhere safe.</li>
+      <li>On your other devices, paste the same code and tap Connect.</li>
+    </ol>
+    <label class="block mt-4">
+      <span class="text-[11px] uppercase tracking-wide text-slate-400">Sync code</span>
+      <input id="syncCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" class="mt-1 w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm font-mono focus:outline-none focus:border-emerald-400">
+    </label>
+    <div class="mt-3 rounded-xl bg-slate-800/70 border border-slate-700 p-3 text-xs text-slate-300 space-y-1">
+      <div>Anyone with this code can read and change your synced bets and see your API key, so treat it like a password. The API key is stored as plain text in the database.</div>
+      <div>Lose the code and the synced data can't be recovered. If you disconnect, your data stays on this device.</div>
+    </div>
+    <div id="syncMsg" class="text-sm mt-3 hidden"></div>
+    <div class="mt-4 grid grid-cols-2 gap-2">
+      <button data-act="genSync" class="rounded-xl py-3 text-sm font-semibold border border-slate-600">Generate new code</button>
+      <button data-act="copySync" class="rounded-xl py-3 text-sm font-semibold border border-slate-600">Copy code</button>
+      <button data-act="saveSync" class="rounded-xl py-3 text-sm font-semibold bg-emerald-500 text-slate-900">Connect</button>
+      <button data-act="offSync" class="rounded-xl py-3 text-sm font-semibold border border-red-400/30 text-red-300">Disconnect</button>
+    </div>
+    <button data-act="closeSync" class="mt-2 w-full rounded-xl py-3 text-sm font-semibold border border-slate-600">Close</button>
   </div>
 </div>
 
@@ -286,7 +318,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={
   get(k,d){try{const v=localStorage.getItem('qg_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},
-  set(k,v){try{localStorage.setItem('qg_'+k,JSON.stringify(v))}catch(e){}}
+  set(k,v){try{localStorage.setItem('qg_'+k,JSON.stringify(v))}catch(e){}
+    try{if(typeof S!=='undefined'&&S.syncCode&&!S.applying)queueSync(k)}catch(e){}}
 };
 const eur=n=>(n<0?'-':'')+'€'+Math.abs(n).toFixed(2);
 
@@ -295,7 +328,8 @@ const S={
   balance:Number(store.get('balance',200))||200,risk:Number(store.get('risk',2.5)),
   minOdds:Number(store.get('minOdds',1.75)),sound:!!store.get('sound',false),
   apiKey:store.get('apiKey',''),maxFx:Number(store.get('maxFx',4)),
-  bets:store.get('bets',[]),auto:false,timer:null,busy:false,err:'',seen:new Set(),quota:null,quotaLimit:null,clearArm:false
+  bets:store.get('bets',[]),auto:false,timer:null,busy:false,err:'',seen:new Set(),quota:null,quotaLimit:null,clearArm:false,
+  syncCode:store.get('syncCode',''),syncState:'off',syncMsg:'',applying:false
 };
 if(!Array.isArray(S.bets))S.bets=[];
 
@@ -428,7 +462,7 @@ function renderTracker(){
 function logBet(id,k){
   const m=S.matches.find(x=>String(x.id)===String(id));if(!m)return;
   const e=evalMarket(m,k,S.minOdds);if(!e||!e.approved)return toast('Pick no longer valid');
-  S.bets.unshift({id:Date.now()+'-'+Math.floor(Math.random()*1e4),key:m.id+'|'+k,match:m.home+' v '+m.away,label:betLabel(m,e),odds:e.odds,stake:stakeFor(e.stars,bankroll(),S.risk),minute:e.d.min,status:'pending',ts:Date.now()});
+  S.bets.unshift({id:Date.now()+'-'+Math.floor(Math.random()*1e4),key:m.id+'|'+k,match:m.home+' v '+m.away,label:betLabel(m,e),odds:e.odds,stake:stakeFor(e.stars,bankroll(),S.risk),minute:e.d.min,status:'pending',ts:Date.now(),upd:Date.now()});
   store.set('bets',S.bets);toast('Bet logged');render();
 }
 
@@ -440,6 +474,80 @@ function setMode(m){S.mode=m;S.err='';S.seen=new Set();setAuto(false);
   if(m==='demo'){S.matches=makeDemo();S.extraSkipped=[];S.ignored=0}
   render();
 }
+
+const SB_URL='https://kdyucquakcjatpvdgzse.supabase.co',SB_KEY='sb_publishable_H1w41EDAiPkD3z35UrRD_Q_W61SbM5d';
+async function rpc(fn,body){
+  const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(m||('Sync failed (HTTP '+r.status+')'))}
+  const t=await r.text();return t?JSON.parse(t):null;
+}
+function normCode(v){
+  const c=String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  return c.length===32?c.match(/.{4}/g).join('-'):'';
+}
+function genCode(){
+  const al='ABCDEFGHJKMNPQRSTUVWXYZ23456789',out=[];
+  while(out.length<32){
+    const b=new Uint8Array(64);crypto.getRandomValues(b);
+    for(const x of b){if(x<248&&out.length<32)out.push(al[x%31])}
+  }
+  return out.join('').match(/.{4}/g).join('-');
+}
+function mergeBets(a,b){
+  const m=new Map();
+  [].concat(a||[],b||[]).forEach(x=>{
+    if(!x||!x.id)return;
+    const o=m.get(x.id);
+    if(!o||(x.upd||0)>(o.upd||0))m.set(x.id,x);
+  });
+  return [...m.values()].sort((p,q)=>(q.ts||0)-(p.ts||0));
+}
+const syncT={};
+function queueSync(k){
+  const kind=k==='bets'?'bets':['balance','risk','minOdds','sound','maxFx','apiKey'].includes(k)?'settings':null;
+  if(!kind)return;
+  clearTimeout(syncT[kind]);
+  syncT[kind]=setTimeout(kind==='bets'?pushBets:pushSettings,800);
+}
+function setSync(state,msg){S.syncState=state;S.syncMsg=msg||'';updateSyncUi()}
+async function pushSettings(){
+  if(!S.syncCode)return;
+  try{await rpc('qg_save_settings',{p_code:S.syncCode,p_settings:{balance:S.balance,risk:S.risk,minOdds:S.minOdds,sound:S.sound,maxFx:S.maxFx},p_api_key:S.apiKey||''});setSync('ok','')}
+  catch(e){setSync('err',e.message)}
+}
+async function pushBets(){
+  if(!S.syncCode||!S.bets.length)return;
+  try{await rpc('qg_save_bets',{p_code:S.syncCode,p_bets:S.bets});setSync('ok','')}
+  catch(e){setSync('err',e.message)}
+}
+async function syncNow(){
+  if(!S.syncCode)return;
+  setSync('busy','');
+  try{
+    const r=await rpc('qg_load',{p_code:S.syncCode}),rs=r.settings||{};
+    S.applying=true;
+    if(rs&&typeof rs.balance==='number'){
+      S.balance=rs.balance;store.set('balance',S.balance);
+      if([1.5,2.5,4].includes(rs.risk)){S.risk=rs.risk;store.set('risk',S.risk)}
+      if(typeof rs.minOdds==='number'){S.minOdds=rs.minOdds;store.set('minOdds',S.minOdds)}
+      if(typeof rs.sound==='boolean'){S.sound=rs.sound;store.set('sound',S.sound)}
+      if(typeof rs.maxFx==='number'){S.maxFx=rs.maxFx;store.set('maxFx',S.maxFx)}
+    }
+    if(r.api_key&&!S.apiKey){S.apiKey=r.api_key;store.set('apiKey',S.apiKey)}
+    S.bets=mergeBets(S.bets,r.bets);store.set('bets',S.bets);
+    S.applying=false;
+    if(!(rs&&typeof rs.balance==='number')||(!r.api_key&&S.apiKey))await pushSettings();
+    await pushBets();
+    setSync('ok','');render();
+  }catch(e){S.applying=false;setSync('err',e.message)}
+}
+function updateSyncUi(){
+  const b=$('syncBtn');if(!b)return;
+  b.textContent=!S.syncCode?'☁ Sync off':S.syncState==='busy'?'☁ Syncing…':S.syncState==='err'?'☁ Sync error':'☁ Synced';
+  const m=$('syncMsg');
+  if(S.syncMsg){m.textContent=S.syncMsg;m.className='text-sm mt-3 text-red-300'}else m.className='hidden';
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.syncCode)syncNow()});
 
 const BASE='https://v3.football.api-sports.io';
 async function api(path){
@@ -528,10 +636,10 @@ document.addEventListener('click',e=>{
   else if(a==='auto'){setAuto(!S.auto);render()}
   else if(a==='reset'){S.seen=new Set();S.matches=makeDemo();render()}
   else if(a==='log')logBet(b.dataset.id,b.dataset.k);
-  else if(a==='settle'){const x=S.bets.find(y=>y.id===b.dataset.id);if(x){x.status=x.status===b.dataset.v?'pending':b.dataset.v;store.set('bets',S.bets);render()}}
+  else if(a==='settle'){const x=S.bets.find(y=>y.id===b.dataset.id);if(x){x.status=x.status===b.dataset.v?'pending':b.dataset.v;x.upd=Date.now();store.set('bets',S.bets);render()}}
   else if(a==='clear'){
     if(!S.bets.length)return;
-    if(S.clearArm){S.bets=[];store.set('bets',S.bets);S.clearArm=false;clearTimeout(S.clearT);toast('History cleared')}
+    if(S.clearArm){S.bets=[];store.set('bets',S.bets);if(S.syncCode)rpc('qg_clear_bets',{p_code:S.syncCode}).catch(()=>{});S.clearArm=false;clearTimeout(S.clearT);toast('History cleared')}
     else{S.clearArm=true;S.clearT=setTimeout(()=>{S.clearArm=false;renderTracker()},3000)}
     render();
   }
@@ -543,6 +651,21 @@ document.addEventListener('click',e=>{
     S.apiKey=k;S.maxFx=Number($('maxFx').value)||4;store.set('apiKey',k);store.set('maxFx',S.maxFx);
     $('apiModal').classList.add('hidden');setMode('live');refreshLive();
   }
+  else if(a==='openSync'){$('syncCode').value=S.syncCode;S.syncMsg='';updateSyncUi();$('syncModal').classList.remove('hidden')}
+  else if(a==='closeSync')$('syncModal').classList.add('hidden');
+  else if(a==='genSync'){$('syncCode').value=genCode();S.syncMsg='';updateSyncUi();toast('New code generated. Tap Connect to use it.')}
+  else if(a==='copySync'){
+    const v=$('syncCode').value;
+    if(!v)return toast('No code to copy');
+    try{navigator.clipboard.writeText(v).then(()=>toast('Code copied'),()=>{$('syncCode').select();toast('Select and copy the code')})}
+    catch(e){$('syncCode').select();toast('Select and copy the code')}
+  }
+  else if(a==='saveSync'){
+    const c=normCode($('syncCode').value);
+    if(!c){S.syncMsg='That code is not valid. It has 32 letters and numbers.';updateSyncUi();return}
+    S.syncCode=c;store.set('syncCode',c);$('syncCode').value=c;$('syncModal').classList.add('hidden');syncNow();
+  }
+  else if(a==='offSync'){S.syncCode='';store.set('syncCode','');S.syncState='off';S.syncMsg='';$('syncCode').value='';updateSyncUi();$('syncModal').classList.add('hidden');toast('Sync turned off on this device')}
   else if(a==='refresh')refreshLive();
   else if(a==='demoMode')setMode('demo');
 });
@@ -550,6 +673,8 @@ $('bal').addEventListener('input',e=>{const v=parseFloat(e.target.value);S.balan
 $('mo').addEventListener('input',e=>{S.minOdds=parseFloat(e.target.value);store.set('minOdds',S.minOdds);render()});
 $('bal').value=S.balance;
 render();
+updateSyncUi();
+if(S.syncCode)syncNow();
 </script>
 </body>
 </html>
