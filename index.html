@@ -551,10 +551,13 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.syncCod
 
 const BASE='https://v3.football.api-sports.io';
 async function api(path){
-  const r=await fetch(BASE+path,{headers:{'x-apisports-key':S.apiKey}});
+  let r;
+  try{r=await fetch(BASE+path,{headers:{'x-apisports-key':S.apiKey}})}
+  catch(e){throw new Error('Could not reach API-Football. On the free plan this usually means the limit of about 10 requests a minute was hit. Wait 60 seconds and refresh once. Other causes: an ad blocker or no connection.')}
   const rem=r.headers.get('x-ratelimit-requests-remaining'),lim=r.headers.get('x-ratelimit-requests-limit');
   if(rem!==null)S.quota=rem;if(lim!==null)S.quotaLimit=lim;
   if(r.status===429)throw new Error('Rate limit hit. Wait a minute and refresh again.');
+  if(r.status===401||r.status===403)throw new Error('API-Football rejected your key. Open Connect live API and paste it again.');
   const j=await r.json();
   const er=j.errors;
   if(er&&(Array.isArray(er)?er.length:Object.keys(er).length)){
@@ -602,6 +605,9 @@ function buildLive(f,stats,oddsResp){
 }
 async function refreshLive(){
   if(S.busy||!S.apiKey)return;
+  const wait=60000-(Date.now()-(S.lastScan||0));
+  if(S.lastScan&&wait>0){S.err='The free plan allows about 10 requests a minute. Wait '+Math.ceil(wait/1000)+' seconds, then refresh.';render();return}
+  S.lastScan=Date.now();
   S.busy=true;S.err='';$('refreshBtn').textContent='Scanning…';
   try{
     const fx=await api('/fixtures?live=all');
@@ -622,6 +628,7 @@ async function refreshLive(){
     S.matches=out;S.ignored=ignored;
     S.extraSkipped=rest.map(f=>({name:f.teams.home.name+' v '+f.teams.away.name+' ('+f.fixture.status.elapsed+"')",reason:'Not scanned to save quota (lower league-tempo rank)'}));
     if(!cands.length)S.err='No live matches are in a prime window right now. Try again in a few minutes.';
+    try{const q=await api('/status'),rq=q.response&&q.response.requests;if(rq&&rq.limit_day){S.quota=Math.max(0,rq.limit_day-rq.current);S.quotaLimit=rq.limit_day}}catch(e){}
   }catch(e){S.err=String(e.message||e)}
   S.busy=false;$('refreshBtn').textContent='Refresh now';render();
 }
