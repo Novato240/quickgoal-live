@@ -134,15 +134,14 @@
     <label class="block mt-3">
       <span class="text-[11px] uppercase tracking-wide text-slate-400">Matches to fully scan per refresh</span>
       <select id="maxFx" class="mt-1 w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-base">
-        <option value="2">2 (about 5 requests)</option>
-        <option value="3">3 (about 7 requests)</option>
-        <option value="4" selected>4 (about 9 requests)</option>
-        <option value="5">5 (about 11 requests)</option>
+        <option value="1">1 (about 4 requests)</option>
+        <option value="2">2 (about 6 requests)</option>
+        <option value="3" selected>3 (about 8 requests)</option>
       </select>
     </label>
     <div class="mt-3 rounded-xl bg-slate-800/70 border border-slate-700 p-3 text-xs text-slate-300 space-y-1">
       <div><b>Quota protection:</b> one call lists all live matches. Only matches in a prime window (15'–38' at 0–0, or 68'–83' within one goal) are ranked by league tempo, and only the top few get statistics and live odds (2 requests each).</div>
-      <div>The free plan also limits you to about 10 requests per minute, so refresh manually when you need it.</div>
+      <div>The app paces its requests to stay under the free plan's limit of 10 per minute, so a refresh may pause for a few seconds.</div>
       <div>Dangerous attacks and xG are estimated from shots, corners and possession when the feed doesn't provide them. Your key is stored only in this browser.</div>
     </div>
     <div id="apiMsg" class="text-sm mt-3 hidden"></div>
@@ -327,7 +326,7 @@ const S={
   mode:'demo',tab:'scan',matches:makeDemo(),extraSkipped:[],ignored:0,
   balance:Number(store.get('balance',200))||200,risk:Number(store.get('risk',2.5)),
   minOdds:Number(store.get('minOdds',1.75)),sound:!!store.get('sound',false),
-  apiKey:store.get('apiKey',''),maxFx:Number(store.get('maxFx',4)),
+  apiKey:store.get('apiKey',''),maxFx:Math.min(3,Number(store.get('maxFx',3))||3),
   bets:store.get('bets',[]),auto:false,timer:null,busy:false,err:'',seen:new Set(),quota:null,quotaLimit:null,clearArm:false,
   syncCode:store.get('syncCode',''),syncState:'off',syncMsg:'',applying:false
 };
@@ -550,7 +549,18 @@ function updateSyncUi(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.syncCode)syncNow()});
 
 const BASE='https://v3.football.api-sports.io';
+function reqLog(){const a=store.get('reqlog',[]);return Array.isArray(a)?a.filter(t=>Date.now()-t<60000):[]}
+async function throttle(){
+  for(;;){
+    const a=reqLog();
+    if(a.length<9){a.push(Date.now());store.set('reqlog',a);return}
+    const w=Math.max(500,a[0]+60000-Date.now()+300);
+    const b=$('refreshBtn');if(b)b.textContent='Waiting for rate limit ('+Math.ceil(w/1000)+'s)…';
+    await new Promise(r=>setTimeout(r,Math.min(w,1000)));
+  }
+}
 async function api(path){
+  await throttle();
   let r;
   try{r=await fetch(BASE+path,{headers:{'x-apisports-key':S.apiKey}})}
   catch(e){throw new Error('Could not reach API-Football. On the free plan this usually means the limit of about 10 requests a minute was hit. Wait 60 seconds and refresh once. Other causes: an ad blocker or no connection.')}
@@ -605,9 +615,6 @@ function buildLive(f,stats,oddsResp){
 }
 async function refreshLive(){
   if(S.busy||!S.apiKey)return;
-  const wait=60000-(Date.now()-(S.lastScan||0));
-  if(S.lastScan&&wait>0){S.err='The free plan allows about 10 requests a minute. Wait '+Math.ceil(wait/1000)+' seconds, then refresh.';render();return}
-  S.lastScan=Date.now();
   S.busy=true;S.err='';$('refreshBtn').textContent='Scanning…';
   try{
     const fx=await api('/fixtures?live=all');
@@ -629,7 +636,11 @@ async function refreshLive(){
     S.extraSkipped=rest.map(f=>({name:f.teams.home.name+' v '+f.teams.away.name+' ('+f.fixture.status.elapsed+"')",reason:'Not scanned to save quota (lower league-tempo rank)'}));
     if(!cands.length)S.err='No live matches are in a prime window right now. Try again in a few minutes.';
     try{const q=await api('/status'),rq=q.response&&q.response.requests;if(rq&&rq.limit_day){S.quota=Math.max(0,rq.limit_day-rq.current);S.quotaLimit=rq.limit_day}}catch(e){}
-  }catch(e){S.err=String(e.message||e)}
+  }catch(e){
+    let m=String(e.message||e);
+    if(/too many|rate limit/i.test(m))m='API-Football says the 10-requests-a-minute limit was hit, possibly from another device or tab using the same key. Wait a minute, then refresh once.';
+    S.err=m;
+  }
   S.busy=false;$('refreshBtn').textContent='Refresh now';render();
 }
 
@@ -655,7 +666,7 @@ document.addEventListener('click',e=>{
   else if(a==='saveApi'){
     const k=$('apiKey').value.trim(),msg=$('apiMsg');
     if(k.length<10){msg.textContent='Paste your full API key first.';msg.className='text-sm mt-3 text-red-300';return}
-    S.apiKey=k;S.maxFx=Number($('maxFx').value)||4;store.set('apiKey',k);store.set('maxFx',S.maxFx);
+    S.apiKey=k;S.maxFx=Number($('maxFx').value)||3;store.set('apiKey',k);store.set('maxFx',S.maxFx);
     $('apiModal').classList.add('hidden');setMode('live');refreshLive();
   }
   else if(a==='openSync'){$('syncCode').value=S.syncCode;S.syncMsg='';updateSyncUi();$('syncModal').classList.remove('hidden')}
