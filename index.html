@@ -271,8 +271,8 @@ function analyze(m,minOdds){
 }
 const RISK_MULT={3:.6,4:.8,5:1};
 function stakeFor(stars,bankroll,riskPct){
-  const raw=bankroll*(riskPct/100)*(RISK_MULT[stars]||0);
-  return Math.max(1,Math.round(raw*2)/2);
+  const raw=bankroll*(riskPct/100)*(RISK_MULT[stars]||0),step=bankroll>=100?.5:.1;
+  return Math.max(step,Math.round(raw/step)*step);
 }
 function makeDemo(){
   const mk=(id,league,country,home,away,minute,hg,ag,st,odds)=>{
@@ -628,12 +628,18 @@ async function refreshLive(){
     cands.sort((a,b)=>leagueTempo(b.league.name,b.league.country)-leagueTempo(a.league.name,a.league.country));
     const top=cands.slice(0,S.maxFx),rest=cands.slice(S.maxFx);
     const out=[];
+    const noStats=[];
     for(const f of top){
-      const [st,od]=await Promise.all([api('/fixtures/statistics?fixture='+f.fixture.id),api('/odds/live?fixture='+f.fixture.id)]);
-      out.push(buildLive(f,st.response||[],od.response||[]));
+      const st=await api('/fixtures/statistics?fixture='+f.fixture.id),sr=st.response||[];
+      const has=sr.some(x=>(x.statistics||[]).some(y=>{const v=parseFloat(y.value);return Number.isFinite(v)&&v>0}));
+      if(!has){noStats.push(f);continue}
+      const od=await api('/odds/live?fixture='+f.fixture.id);
+      out.push(buildLive(f,sr,od.response||[]));
     }
+    const nm=f=>f.teams.home.name+' v '+f.teams.away.name+' ('+f.fixture.status.elapsed+"')";
     S.matches=out;S.ignored=ignored;
-    S.extraSkipped=rest.map(f=>({name:f.teams.home.name+' v '+f.teams.away.name+' ('+f.fixture.status.elapsed+"')",reason:'Not scanned to save quota (lower league-tempo rank)'}));
+    S.extraSkipped=noStats.map(f=>({name:nm(f),reason:'No live statistics from the feed for this match (low-coverage league), so it can\'t be analysed'}))
+      .concat(rest.map(f=>({name:nm(f),reason:'Not scanned to save quota (lower league-tempo rank)'})));
     if(!cands.length)S.err='No live matches are in a prime window right now. Try again in a few minutes.';
     try{const q=await api('/status'),rq=q.response&&q.response.requests;if(rq&&rq.limit_day){S.quota=Math.max(0,rq.limit_day-rq.current);S.quotaLimit=rq.limit_day}}catch(e){}
   }catch(e){
